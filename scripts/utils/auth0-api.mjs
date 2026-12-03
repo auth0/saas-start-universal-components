@@ -38,17 +38,23 @@ function isAuthError(e) {
  * @param {string} endpoint - API endpoint
  * @param {object} data - Optional data payload
  * @param {number} timeout - Optional timeout in ms (default 30s)
+ * @param {object} query - Optional query parameters, sent as -q key=value
  */
 export async function auth0ApiCall(
   method,
   endpoint,
   data = null,
-  timeout = DEFAULT_API_TIMEOUT
+  timeout = DEFAULT_API_TIMEOUT,
+  query = null
 ) {
   const args = ["api", method, endpoint, "--no-input"]
 
   if (data) {
     args.push("--data", JSON.stringify(data))
+  }
+
+  for (const [key, value] of Object.entries(query ?? {})) {
+    args.push("-q", `${key}=${value}`)
   }
 
   try {
@@ -80,6 +86,21 @@ export async function auth0ApiCall(
     console.warn(`⚠️  Warning: API Call failed: ${e.message}`)
     throw e
   }
+}
+
+/**
+ * The Auth0 CLI can succeed while printing the API's error body, so an error can come back
+ * from auth0ApiCall as a normal response. Throws for a missing or error response.
+ * @param {object|null} response - Result of auth0ApiCall
+ * @param {string} fallbackMessage - Message used when the response has none
+ * @returns {object} The response, when it is not an error
+ */
+export function throwIfApiError(response, fallbackMessage) {
+  if (!response) throw new Error(fallbackMessage)
+  if (response.statusCode && response.statusCode >= 400) {
+    throw new Error(response.message || response.error || fallbackMessage)
+  }
+  return response
 }
 
 /**

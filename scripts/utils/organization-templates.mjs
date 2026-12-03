@@ -1,6 +1,6 @@
 import ora from "ora"
 
-import { auth0ApiCall } from "./auth0-api.mjs"
+import { auth0ApiCall, throwIfApiError } from "./auth0-api.mjs"
 import { ChangeAction, createChangeItem } from "./change-plan.mjs"
 import {
   MY_ORG_ALLOWED_STRATEGIES,
@@ -76,17 +76,6 @@ function myOrgSettingsDrift(template, dashboardClientId) {
     drift.push("third_party_client_access")
   }
   return drift
-}
-
-/**
- * The Auth0 CLI can succeed while printing the API's error body, so treat one as an error.
- */
-function throwIfApiError(response, fallbackMessage) {
-  if (!response) throw new Error(fallbackMessage)
-  if (response.statusCode && response.statusCode >= 400) {
-    throw new Error(response.message || response.error || fallbackMessage)
-  }
-  return response
 }
 
 /**
