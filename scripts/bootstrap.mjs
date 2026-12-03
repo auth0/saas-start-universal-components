@@ -124,6 +124,22 @@ async function main() {
     console.log(
       "✅ Bootstrap complete! Tenant is already properly configured.\n"
     )
+    const writeEnv = await confirmWithUser(
+      "Do you want to generate the .env.local file?"
+    )
+    if (writeEnv) {
+      await writeEnvFile(
+        domain,
+        plan.clients.management.existing.client_id,
+        plan.clients.management.existing.client_secret,
+        plan.clients.dashboard.existing.client_id,
+        plan.clients.dashboard.existing.client_secret,
+        plan.resourceServer.existing.identifier,
+        plan.roles.admin.existing.id,
+        plan.roles.member.existing.id,
+        plan.connection.existing.id
+      )
+    }
     process.exit(0)
   }
 
@@ -224,6 +240,11 @@ async function main() {
     managementClient.client_id,
     dashboardClient.client_id
   )
+  if (!connection?.id) {
+    throw new Error(
+      "The database connection has no ID, so DEFAULT_CONNECTION_ID can't be set. Check the connection in the dashboard and run the bootstrap again."
+    )
+  }
   console.log("")
 
   // 7i. Roles
