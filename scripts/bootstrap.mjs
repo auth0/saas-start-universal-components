@@ -13,6 +13,9 @@ import {
   applyManagementClientGrantChanges,
   applyMyAccountClientGrantChanges,
   applyMyOrgClientGrantChanges,
+  DASHBOARD_CLIENT_NAME,
+  MANAGEMENT_CLIENT_NAME,
+  requireClientSecret,
 } from "./utils/clients.mjs"
 import {
   applyConnectionProfileChanges,
@@ -128,6 +131,14 @@ async function main() {
       "Do you want to generate the .env.local file?"
     )
     if (writeEnv) {
+      requireClientSecret(
+        plan.clients.management.existing,
+        MANAGEMENT_CLIENT_NAME
+      )
+      requireClientSecret(
+        plan.clients.dashboard.existing,
+        DASHBOARD_CLIENT_NAME
+      )
       await writeEnvFile(
         domain,
         plan.clients.management.existing.client_id,
@@ -185,6 +196,7 @@ async function main() {
   const managementClient = await applyManagementClientChanges(
     plan.clients.management
   )
+  requireClientSecret(managementClient, MANAGEMENT_CLIENT_NAME)
   await applyManagementClientGrantChanges(
     plan.clientGrants.management,
     domain,
@@ -202,6 +214,7 @@ async function main() {
     MYORG_API_SCOPES,
     plan.myAccountApiScopes
   )
+  requireClientSecret(dashboardClient, DASHBOARD_CLIENT_NAME)
   console.log("")
 
   // 7f. Resource Servers
