@@ -34,7 +34,7 @@ function mergeReadBack(client, readBack) {
   return {
     ...client,
     ...body,
-    client_secret: client.client_secret ?? body.client_secret,
+    client_secret: body.client_secret ?? client.client_secret,
   }
 }
 
@@ -539,8 +539,9 @@ export async function applyManagementClientChanges(changePlan) {
         await $`auth0 api get clients/${client.client_id}?fields=client_id,name,client_secret,app_type,callbacks,allowed_logout_urls`
       const fullClient = JSON.parse(fullClientStdout)
 
+      const created = readBackClient(client, fullClient, MANAGEMENT_CLIENT_NAME)
       spinner.succeed(`Created ${MANAGEMENT_CLIENT_NAME} client`)
-      return readBackClient(client, fullClient, MANAGEMENT_CLIENT_NAME)
+      return created
     } catch (e) {
       spinner.fail(`Failed to create the ${MANAGEMENT_CLIENT_NAME} client`)
       throw e
@@ -575,13 +576,17 @@ export async function applyManagementClientChanges(changePlan) {
       }
 
       await auth0ApiCall("patch", `clients/${existing.client_id}`, updateData)
-      spinner.succeed(`Updated ${MANAGEMENT_CLIENT_NAME} client`)
 
       // Fetch updated client with client_secret to return
       const { stdout } =
         await $`auth0 api get clients/${existing.client_id}?fields=client_id,name,client_secret,app_type,callbacks,allowed_logout_urls`
-      const updated = JSON.parse(stdout)
-      return readBackClient(existing, updated, MANAGEMENT_CLIENT_NAME)
+      const updated = readBackClient(
+        existing,
+        JSON.parse(stdout),
+        MANAGEMENT_CLIENT_NAME
+      )
+      spinner.succeed(`Updated ${MANAGEMENT_CLIENT_NAME} client`)
+      return updated
     } catch (e) {
       spinner.fail(`Failed to update ${MANAGEMENT_CLIENT_NAME} client`)
       throw e
@@ -743,8 +748,9 @@ export async function applyDashboardClientChanges(
         await $`auth0 api get clients/${client.client_id}?fields=client_id,name,client_secret,app_type,callbacks,allowed_logout_urls,my_organization_configuration,organization_require_behavior,organization_usage,refresh_token`
       const fullClient = JSON.parse(fullClientStdout)
 
+      const created = readBackClient(client, fullClient, DASHBOARD_CLIENT_NAME)
       spinner.succeed(`Created ${DASHBOARD_CLIENT_NAME} client`)
-      return readBackClient(client, fullClient, DASHBOARD_CLIENT_NAME)
+      return created
     } catch (e) {
       spinner.fail(`Failed to create the ${DASHBOARD_CLIENT_NAME} client`)
       throw e
@@ -850,13 +856,17 @@ export async function applyDashboardClientChanges(
       }
 
       await auth0ApiCall("patch", `clients/${existing.client_id}`, updateData)
-      spinner.succeed(`Updated ${DASHBOARD_CLIENT_NAME} client`)
 
       // Fetch updated client with client_secret to return
       const { stdout } =
         await $`auth0 api get clients/${existing.client_id}?fields=client_id,name,client_secret,app_type,callbacks,allowed_logout_urls,my_organization_configuration,organization_require_behavior,organization_usage,refresh_token`
-      const updated = JSON.parse(stdout)
-      return readBackClient(existing, updated, DASHBOARD_CLIENT_NAME)
+      const updated = readBackClient(
+        existing,
+        JSON.parse(stdout),
+        DASHBOARD_CLIENT_NAME
+      )
+      spinner.succeed(`Updated ${DASHBOARD_CLIENT_NAME} client`)
+      return updated
     } catch (e) {
       spinner.fail(`Failed to update ${DASHBOARD_CLIENT_NAME} client`)
       throw e
