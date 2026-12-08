@@ -18,8 +18,10 @@ import {
   checkMyOrgClientGrantChanges,
 } from "./clients.mjs"
 import {
+  addConnectionClients,
   checkConnectionProfileChanges,
   checkDatabaseConnectionChanges,
+  DEFAULT_CONNECTION_NAME,
 } from "./connections.mjs"
 import {
   checkOrganizationTemplateChanges,
@@ -70,8 +72,15 @@ export async function discoverExistingResources(domain) {
     resources.roles = JSON.parse(rolesStdout) || []
 
     // Get connections
-    const { stdout: connectionsStdout } = await $`auth0 api get connections`
-    resources.connections = JSON.parse(connectionsStdout) || []
+    const { stdout: connectionsStdout } =
+      await $`auth0 api get connections -q name=${DEFAULT_CONNECTION_NAME}`
+    const connections = JSON.parse(connectionsStdout)
+    if (!Array.isArray(connections)) {
+      throw new Error(
+        connections?.message || "Failed to read the database connection"
+      )
+    }
+    resources.connections = await addConnectionClients(connections)
 
     // Get resource servers
     const { stdout: rsStdout } = await $`auth0 apis list --json`

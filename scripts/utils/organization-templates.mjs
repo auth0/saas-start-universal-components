@@ -1,6 +1,6 @@
 import ora from "ora"
 
-import { auth0ApiCall } from "./auth0-api.mjs"
+import { auth0ApiCall, throwIfApiError } from "./auth0-api.mjs"
 import { ChangeAction, createChangeItem } from "./change-plan.mjs"
 import {
   MY_ORG_ALLOWED_STRATEGIES,
@@ -13,6 +13,10 @@ import {
 export const ORGANIZATION_TEMPLATE_NAME = "SaaStart-Org-Template"
 // Deleting an organization is only allowed when the caller is its only member.
 export const ORGANIZATION_DELETION_BEHAVIOR = "allow_if_empty"
+export const ORGANIZATION_ASSIGNMENT_RESTRICTIONS = {
+  enforce_permission_ceiling: true,
+  enforce_self_assignment_restriction: true,
+}
 // New domains start off, and admins may switch discovery on or off.
 export const ORGANIZATION_DISCOVERY_POLICY = {
   default_value: false,
@@ -79,17 +83,6 @@ function myOrgSettingsDrift(template, dashboardClientId) {
 }
 
 /**
- * The Auth0 CLI can succeed while printing the API's error body, so treat one as an error.
- */
-function throwIfApiError(response, fallbackMessage) {
-  if (!response) throw new Error(fallbackMessage)
-  if (response.statusCode && response.statusCode >= 400) {
-    throw new Error(response.message || response.error || fallbackMessage)
-  }
-  return response
-}
-
-/**
  * Fetch the tenant's organization templates.
  * Returns null when they are unavailable (not enabled on the tenant, or a missing scope).
  */
@@ -110,6 +103,15 @@ export async function fetchOrganizationTemplates() {
 // ============================================================================
 
 /**
+ * The assignment restrictions a template doesn't enforce yet.
+ */
+function assignmentRestrictionsDrift(template) {
+  return Object.entries(ORGANIZATION_ASSIGNMENT_RESTRICTIONS)
+    .filter(([key, value]) => template[key] !== value)
+    .map(([key]) => key)
+}
+
+/**
  * Describe how another default template differs from what SaaStart needs.
  * It is never changed, so these are only reported.
  */
@@ -123,6 +125,11 @@ function describeOtherDefaultIssues(template, dashboardClientId) {
   ) {
     issues.push(
       `its organization_deletion_behavior is "${template.organization_deletion_behavior ?? "unset"}" rather than "${ORGANIZATION_DELETION_BEHAVIOR}"`
+    )
+  }
+  if (assignmentRestrictionsDrift(template).length > 0) {
+    issues.push(
+      "it doesn't enforce the permission ceiling and the self-assignment restriction (an admin can give themselves Super Admin)"
     )
   }
   if (!template.use_for_organization_discovery) {
@@ -231,6 +238,11 @@ export function checkOrganizationTemplateChanges(existingTemplates, refs) {
     updates.myOrgSettings = true
     changes.push(`Set ${myOrgDrift.join(", ")} to match the dashboard client`)
   }
+  const restrictionsDrift = assignmentRestrictionsDrift(existing)
+  if (restrictionsDrift.length > 0) {
+    updates.assignmentRestrictions = true
+    changes.push(`Enforce ${restrictionsDrift.join(" and ")}`)
+  }
   if (!discoveryPolicyMatches(existing.use_for_organization_discovery)) {
     updates.discovery = true
     changes.push("Set the use_for_organization_discovery policy")
@@ -283,6 +295,9 @@ function buildTemplatePatch(updates, existing, refs) {
   }
   if (updates.myOrgSettings) {
     Object.assign(patch, myOrgSharedSettings(refs.dashboardClientId))
+  }
+  if (updates.assignmentRestrictions) {
+    Object.assign(patch, ORGANIZATION_ASSIGNMENT_RESTRICTIONS)
   }
   return patch
 }
@@ -352,8 +367,7 @@ export async function applyOrganizationTemplateChanges(changePlan, refs) {
         name: ORGANIZATION_TEMPLATE_NAME,
         is_default: true,
         organization_deletion_behavior: ORGANIZATION_DELETION_BEHAVIOR,
-        enforce_permission_ceiling: false,
-        enforce_self_assignment_restriction: false,
+        ...ORGANIZATION_ASSIGNMENT_RESTRICTIONS,
         connection_profile_id: connectionProfileId ?? null,
         user_attribute_profile_id: userAttributeProfileId ?? null,
         // Roles given to the user who creates an organization from My Account.
