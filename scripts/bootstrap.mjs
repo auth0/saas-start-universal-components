@@ -13,6 +13,9 @@ import {
   applyManagementClientGrantChanges,
   applyMyAccountClientGrantChanges,
   applyMyOrgClientGrantChanges,
+  DASHBOARD_CLIENT_NAME,
+  MANAGEMENT_CLIENT_NAME,
+  requireClientSecret,
 } from "./utils/clients.mjs"
 import {
   applyConnectionProfileChanges,
@@ -124,6 +127,30 @@ async function main() {
     console.log(
       "✅ Bootstrap complete! Tenant is already properly configured.\n"
     )
+    const writeEnv = await confirmWithUser(
+      "Do you want to generate the .env.local file?"
+    )
+    if (writeEnv) {
+      requireClientSecret(
+        plan.clients.management.existing,
+        MANAGEMENT_CLIENT_NAME
+      )
+      requireClientSecret(
+        plan.clients.dashboard.existing,
+        DASHBOARD_CLIENT_NAME
+      )
+      await writeEnvFile(
+        domain,
+        plan.clients.management.existing.client_id,
+        plan.clients.management.existing.client_secret,
+        plan.clients.dashboard.existing.client_id,
+        plan.clients.dashboard.existing.client_secret,
+        plan.resourceServer.existing.identifier,
+        plan.roles.admin.existing.id,
+        plan.roles.member.existing.id,
+        plan.connection.existing.id
+      )
+    }
     process.exit(0)
   }
 
@@ -169,6 +196,7 @@ async function main() {
   const managementClient = await applyManagementClientChanges(
     plan.clients.management
   )
+  requireClientSecret(managementClient, MANAGEMENT_CLIENT_NAME)
   await applyManagementClientGrantChanges(
     plan.clientGrants.management,
     domain,
@@ -186,6 +214,7 @@ async function main() {
     MYORG_API_SCOPES,
     plan.myAccountApiScopes
   )
+  requireClientSecret(dashboardClient, DASHBOARD_CLIENT_NAME)
   console.log("")
 
   // 7f. Resource Servers
@@ -224,6 +253,11 @@ async function main() {
     managementClient.client_id,
     dashboardClient.client_id
   )
+  if (!connection?.id) {
+    throw new Error(
+      "The database connection has no ID, so DEFAULT_CONNECTION_ID can't be set. Check the connection in the dashboard and run the bootstrap again."
+    )
+  }
   console.log("")
 
   // 7i. Roles
