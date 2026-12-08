@@ -44,6 +44,14 @@ export function createSessionStore(): SessionDataStore {
   const token = process.env.KV_REST_API_TOKEN
 
   if (!url?.startsWith("https://") || !token) {
+    if (
+      process.env.NODE_ENV === "production" &&
+      process.env.NEXT_PHASE !== "phase-production-build"
+    ) {
+      console.warn(
+        "KV_REST_API_URL / KV_REST_API_TOKEN are missing or invalid. Falling back to in-memory sessions."
+      )
+    }
     return createMemoryStore()
   }
 
