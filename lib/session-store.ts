@@ -40,14 +40,14 @@ function createMemoryStore(): SessionDataStore {
 }
 
 export function createSessionStore(): SessionDataStore {
-  if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
+  const url = process.env.KV_REST_API_URL
+  const token = process.env.KV_REST_API_TOKEN
+
+  if (!url?.startsWith("https://") || !token) {
     return createMemoryStore()
   }
 
-  const redis = new Redis({
-    url: process.env.KV_REST_API_URL,
-    token: process.env.KV_REST_API_TOKEN,
-  })
+  const redis = new Redis({ url, token })
 
   return {
     async get(id) {
