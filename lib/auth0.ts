@@ -3,6 +3,8 @@ import { AuthorizationError } from "@auth0/nextjs-auth0/errors"
 import { Auth0Client } from "@auth0/nextjs-auth0/server"
 import { ManagementClient } from "auth0"
 
+import { createSessionStore } from "@/lib/session-store"
+
 export const managementClient = new ManagementClient({
   domain: process.env.AUTH0_MANAGEMENT_API_DOMAIN,
   clientId: process.env.AUTH0_MANAGEMENT_CLIENT_ID,
@@ -95,6 +97,7 @@ export const appClient = new Auth0Client({
     },
   },
   httpTimeout: 20000, // 20 seconds
+  sessionStore: createSessionStore(),
   session: {
     // Rolling the session rewrites the cookie from the copy read when the
     // request started. A background fetch (such as a prefetch) that runs while

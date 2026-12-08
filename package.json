@@ -12,7 +12,7 @@
   "dependencies": {
     "@auth0/myaccount-js": "file:vendor/auth0-myaccount-js-1.0.0-beta.4.tgz",
     "@auth0/myorganization-js": "file:vendor/auth0-myorganization-js-2.2.0.tgz",
-    "@auth0/nextjs-auth0": "^4.32.0",
+    "@auth0/nextjs-auth0": "^4.33.0",
     "@auth0/universal-components-core": "file:vendor/auth0-universal-components-core-3.6.0-ea2.2.tgz",
     "@auth0/universal-components-react": "file:vendor/auth0-universal-components-react-3.6.0-ea2.2.tgz",
     "@radix-ui/react-alert-dialog": "^1.0.5",
@@ -30,6 +30,7 @@
     "@radix-ui/react-slot": "^1.0.2",
     "@radix-ui/react-switch": "^1.0.3",
     "@sindresorhus/slugify": "^2.2.1",
+    "@upstash/redis": "^1.41.1",
     "auth0": "^4.29.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
