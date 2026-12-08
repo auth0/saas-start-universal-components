@@ -7,6 +7,7 @@ A secure and high-performance starting point for building modern B2B SaaS web ap
 - [Target Use Case](#target-use-case)
 - [Deploy to Vercel](#deploy-to-vercel-in-one-click)
 - [Installation for Local Development](#installation-for-local-development)
+- [Session storage](#session-storage)
 - [B2B Identity Features to Explore](#b2b-identity-features-to-explore)
 - [Advanced Topics](#advanced-topics)
 - [Learn More](#advanced-topics)
@@ -147,6 +148,7 @@ Before running the bootstrap script, you need to create a file with user-specifi
    - `NEXT_PUBLIC_AUTH0_DOMAIN`: Your Auth0 tenant domain use your custom domain if you have one, otherwise use the tenant canonical domain (e.g., `auth.mydomain.com` or `my-tenant.us.auth0.com`)
    - `SESSION_ENCRYPTION_SECRET`: A random 32-character string for session encryption
      - Generate one with: `openssl rand -hex 32`
+   - `KV_REST_API_URL` / `KV_REST_API_TOKEN` (optional): Redis credentials for session storage. Leave empty for local development. See [Session storage](#session-storage).
    - `CUSTOM_CLAIMS_NAMESPACE`: A namespace for custom claims (default: `https://example.com`)
 
    > **Note:** The bootstrap script will automatically merge `.env.local.user` into `.env.local`, so you only need to maintain your user-specific values in this file.
@@ -189,6 +191,12 @@ Once the script has successfully completed, a `.env.local` file will be created 
 Now you're ready to start editing to build your own SaaS application! To see this in action, modify `app/page.tsx` in some way and save the file. The browser will hot-reload to show any changes you've made each time you save.
 
 ---
+
+## Session storage
+
+Sessions are stored on the server. By default they are kept in memory, which is suitable for local development only: they are lost when the server restarts and are not shared between serverless instances.
+
+For production, set `KV_REST_API_URL` and `KV_REST_API_TOKEN` to store sessions in Redis.
 
 ## B2B Identity Features to Explore
 
