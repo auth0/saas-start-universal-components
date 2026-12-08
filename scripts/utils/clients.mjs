@@ -15,18 +15,31 @@ export const DASHBOARD_CLIENT_NAME = "SaaStart Dashboard"
 export function requireClientSecret(client, name) {
   if (!client?.client_secret) {
     throw new Error(
-      `The ${name} client's secret wasn't returned, so it can't be written to .env.local. The Auth0 CLI login needs the read:client_keys scope to read it. An interactive "auth0 login" requests it, but a client-credentials login only has the scopes its application was granted. Log in again with that scope and run the bootstrap again.`
+      `The ${name} client's secret wasn't returned, even with auth0 apps show --reveal-secrets, so it can't be written to .env.local. The Auth0 CLI login needs the read:client_keys scope to read it. An interactive "auth0 login" requests it, but a client-credentials login only has the scopes its application was granted. Log in again with that scope and run the bootstrap again.`
     )
   }
   return client
 }
 
+// Auth0 CLI 1.38 and later leave client_secret out of every `auth0 api` response unless
+// --reveal-secrets is passed, and `apps show --reveal-secrets` works on every version.
+async function revealClientSecret(clientId) {
+  try {
+    const { stdout } = await $`auth0 apps show ${clientId} --reveal-secrets --json --no-input`
+    return JSON.parse(stdout)?.client_secret || undefined
+  } catch {
+    return undefined
+  }
+}
+
 // The CLI exits 0 on API errors, so an error body can come back as the read-back client.
-function readBackClient(client, readBack, name) {
+async function readBackClient(client, readBack, name) {
   if (readBack) {
     throwIfApiError(readBack, `Couldn't read the ${name} client back`)
   }
-  return mergeReadBack(client, readBack)
+  const merged = mergeReadBack(client, readBack)
+  const secret = await revealClientSecret(merged.client_id)
+  return secret ? { ...merged, client_secret: secret } : merged
 }
 
 function mergeReadBack(client, readBack) {
@@ -142,7 +155,7 @@ export async function checkManagementClientChanges(existingClients) {
   // Fetch full client details including client_secret
   const { stdout } =
     await $`auth0 api get clients/${existingClient.client_id}?fields=client_id,name,client_secret,app_type,callbacks,allowed_logout_urls`
-  const fullClient = readBackClient(
+  const fullClient = await readBackClient(
     existingClient,
     JSON.parse(stdout),
     MANAGEMENT_CLIENT_NAME
@@ -265,7 +278,7 @@ export async function checkDashboardClientChanges(
     "get",
     `clients/${existingClient.client_id}`
   )
-  const clientToCheck = readBackClient(
+  const clientToCheck = await readBackClient(
     existingClient,
     fullClient,
     DASHBOARD_CLIENT_NAME
@@ -539,7 +552,11 @@ export async function applyManagementClientChanges(changePlan) {
         await $`auth0 api get clients/${client.client_id}?fields=client_id,name,client_secret,app_type,callbacks,allowed_logout_urls`
       const fullClient = JSON.parse(fullClientStdout)
 
-      const created = readBackClient(client, fullClient, MANAGEMENT_CLIENT_NAME)
+      const created = await readBackClient(
+        client,
+        fullClient,
+        MANAGEMENT_CLIENT_NAME
+      )
       spinner.succeed(`Created ${MANAGEMENT_CLIENT_NAME} client`)
       return created
     } catch (e) {
@@ -580,7 +597,7 @@ export async function applyManagementClientChanges(changePlan) {
       // Fetch updated client with client_secret to return
       const { stdout } =
         await $`auth0 api get clients/${existing.client_id}?fields=client_id,name,client_secret,app_type,callbacks,allowed_logout_urls`
-      const updated = readBackClient(
+      const updated = await readBackClient(
         existing,
         JSON.parse(stdout),
         MANAGEMENT_CLIENT_NAME
@@ -748,7 +765,11 @@ export async function applyDashboardClientChanges(
         await $`auth0 api get clients/${client.client_id}?fields=client_id,name,client_secret,app_type,callbacks,allowed_logout_urls,my_organization_configuration,organization_require_behavior,organization_usage,refresh_token`
       const fullClient = JSON.parse(fullClientStdout)
 
-      const created = readBackClient(client, fullClient, DASHBOARD_CLIENT_NAME)
+      const created = await readBackClient(
+        client,
+        fullClient,
+        DASHBOARD_CLIENT_NAME
+      )
       spinner.succeed(`Created ${DASHBOARD_CLIENT_NAME} client`)
       return created
     } catch (e) {
@@ -860,7 +881,7 @@ export async function applyDashboardClientChanges(
       // Fetch updated client with client_secret to return
       const { stdout } =
         await $`auth0 api get clients/${existing.client_id}?fields=client_id,name,client_secret,app_type,callbacks,allowed_logout_urls,my_organization_configuration,organization_require_behavior,organization_usage,refresh_token`
-      const updated = readBackClient(
+      const updated = await readBackClient(
         existing,
         JSON.parse(stdout),
         DASHBOARD_CLIENT_NAME
