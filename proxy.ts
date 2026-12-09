@@ -21,6 +21,12 @@ export async function proxy(request: NextRequest) {
     response.headers.delete("location")
   }
 
+  const { pathname } = request.nextUrl
+  if (pathname.startsWith("/me/") || pathname.startsWith("/my-org/")) {
+    response.headers.delete("content-encoding")
+    response.headers.delete("content-length")
+  }
+
   return response
 }
 
