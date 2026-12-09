@@ -48,10 +48,7 @@
     "brace-expansion": "^5.0.7",
     "fast-uri": "^3.1.3",
     "js-yaml": "^4.3.0",
-    "sharp": "^0.35.4",
-    "@auth0/universal-components-core": "$@auth0/universal-components-core",
-    "@auth0/myaccount-js": "$@auth0/myaccount-js",
-    "@auth0/myorganization-js": "$@auth0/myorganization-js"
+    "sharp": "^0.35.4"
   },
   "devDependencies": {
     "@ianvs/prettier-plugin-sort-imports": "^4.2.1",
