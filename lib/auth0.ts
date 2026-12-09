@@ -99,7 +99,7 @@ export const appClient = new Auth0Client({
   httpTimeout: 20000, // 20 seconds
   // Local runs use the server-side session store. On Vercel the store is left
   // unset, so sessions use the default encrypted cookie. Vercel sets VERCEL=1.
-  sessionStore: process.env.VERCEL ? undefined : createSessionStore(),
+  sessionStore: createSessionStore(),
   session: {
     // Rolling the session rewrites the cookie from the copy read when the
     // request started. A background fetch (such as a prefetch) that runs while
