@@ -13,6 +13,9 @@ import {
   applyManagementClientGrantChanges,
   applyMyAccountClientGrantChanges,
   applyMyOrgClientGrantChanges,
+  DASHBOARD_CLIENT_NAME,
+  MANAGEMENT_CLIENT_NAME,
+  requireClientSecret,
 } from "./utils/clients.mjs"
 import {
   applyConnectionProfileChanges,
@@ -25,6 +28,7 @@ import {
 } from "./utils/discovery.mjs"
 import { writeEnvFile } from "./utils/env-writer.mjs"
 import { confirmWithUser } from "./utils/helpers.mjs"
+import { applyOrganizationTemplateChanges } from "./utils/organization-templates.mjs"
 import { applyUserAttributeProfileChanges } from "./utils/profiles.mjs"
 import {
   applyMyAccountResourceServerChanges,
@@ -123,6 +127,30 @@ async function main() {
     console.log(
       "✅ Bootstrap complete! Tenant is already properly configured.\n"
     )
+    const writeEnv = await confirmWithUser(
+      "Do you want to generate the .env.local file?"
+    )
+    if (writeEnv) {
+      requireClientSecret(
+        plan.clients.management.existing,
+        MANAGEMENT_CLIENT_NAME
+      )
+      requireClientSecret(
+        plan.clients.dashboard.existing,
+        DASHBOARD_CLIENT_NAME
+      )
+      await writeEnvFile(
+        domain,
+        plan.clients.management.existing.client_id,
+        plan.clients.management.existing.client_secret,
+        plan.clients.dashboard.existing.client_id,
+        plan.clients.dashboard.existing.client_secret,
+        plan.resourceServer.existing.identifier,
+        plan.roles.admin.existing.id,
+        plan.roles.member.existing.id,
+        plan.connection.existing.id
+      )
+    }
     process.exit(0)
   }
 
@@ -168,6 +196,7 @@ async function main() {
   const managementClient = await applyManagementClientChanges(
     plan.clients.management
   )
+  requireClientSecret(managementClient, MANAGEMENT_CLIENT_NAME)
   await applyManagementClientGrantChanges(
     plan.clientGrants.management,
     domain,
@@ -185,6 +214,7 @@ async function main() {
     MYORG_API_SCOPES,
     plan.myAccountApiScopes
   )
+  requireClientSecret(dashboardClient, DASHBOARD_CLIENT_NAME)
   console.log("")
 
   // 7f. Resource Servers
@@ -223,6 +253,11 @@ async function main() {
     managementClient.client_id,
     dashboardClient.client_id
   )
+  if (!connection?.id) {
+    throw new Error(
+      "The database connection has no ID, so DEFAULT_CONNECTION_ID can't be set. Check the connection in the dashboard and run the bootstrap again."
+    )
+  }
   console.log("")
 
   // 7i. Roles
@@ -231,7 +266,17 @@ async function main() {
   const memberRole = await applyMemberRoleChanges(plan.roles.member)
   console.log("")
 
-  // 7j. Actions
+  // 7j. Default Organization Template (needs the admin role, both profiles and the dashboard client)
+  console.log("Configuring Organization Template...")
+  await applyOrganizationTemplateChanges(plan.organizationTemplate, {
+    connectionProfileId: connectionProfile.id,
+    userAttributeProfileId: userAttributeProfile.id,
+    adminRoleId: adminRole.id,
+    dashboardClientId: dashboardClient.client_id,
+  })
+  console.log("")
+
+  // 7k. Actions
   console.log("Configuring Actions...")
   const securityPoliciesAction = await applySecurityPoliciesActionChanges(
     plan.actions.securityPolicies,
@@ -249,7 +294,7 @@ async function main() {
   )
   console.log("")
 
-  // 7k. Action Trigger Bindings
+  // 7l. Action Trigger Bindings
   console.log("Configuring Action Trigger Bindings...")
   await applyActionTriggerBindingsChanges(
     plan.actions.bindings,
@@ -300,6 +345,7 @@ function checkForChanges(plan) {
     plan.myAccountResourceServer.action !== "skip" ||
     plan.roles.admin.action !== "skip" ||
     plan.roles.member.action !== "skip" ||
+    plan.organizationTemplate.action !== "skip" ||
     plan.actions.securityPolicies.action !== "skip" ||
     plan.actions.addDefaultRole.action !== "skip" ||
     plan.actions.addRoleToTokens.action !== "skip" ||

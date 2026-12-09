@@ -7,6 +7,7 @@ A secure and high-performance starting point for building modern B2B SaaS web ap
 - [Target Use Case](#target-use-case)
 - [Deploy to Vercel](#deploy-to-vercel-in-one-click)
 - [Installation for Local Development](#installation-for-local-development)
+- [Session storage](#session-storage)
 - [B2B Identity Features to Explore](#b2b-identity-features-to-explore)
 - [Advanced Topics](#advanced-topics)
 - [Learn More](#advanced-topics)
@@ -124,7 +125,7 @@ This project uses the [Auth0 CLI](https://github.com/auth0/auth0-cli) to make se
 2. Log in by entering the following command and following the instructions to choose a specific tenant to authenticate with:
 
    ```shell
-   auth0 login --scopes "read:clients,create:clients,update:clients,read:client_keys,read:roles,create:roles,update:roles,read:resource_servers,create:resource_servers,update:resource_servers,read:connections,create:connections,update:connections,read:client_grants,create:client_grants,update:client_grants,delete:client_grants,read:actions,create:actions,update:actions,read:triggers,update:triggers,read:branding,update:branding,read:email_templates,create:email_templates,update:email_templates,read:guardian_factors,update:guardian_factors,update:tenant_settings,read:connection_profiles,create:connection_profiles,update:connection_profiles,read:user_attribute_profiles,create:user_attribute_profiles,update:user_attribute_profiles"
+   auth0 login --scopes "read:clients,create:clients,update:clients,read:client_keys,read:roles,create:roles,update:roles,read:resource_servers,create:resource_servers,update:resource_servers,read:connections,create:connections,update:connections,read:client_grants,create:client_grants,update:client_grants,delete:client_grants,read:actions,create:actions,update:actions,read:triggers,update:triggers,read:branding,update:branding,read:email_templates,create:email_templates,update:email_templates,read:guardian_factors,update:guardian_factors,update:tenant_settings,read:connection_profiles,create:connection_profiles,update:connection_profiles,read:user_attribute_profiles,create:user_attribute_profiles,update:user_attribute_profiles,read:organization_templates,create:organization_templates,update:organization_templates"
    ```
 
    This will take you through a flow that will securely retrieve a Management API token for your Auth0 tenant.
@@ -147,6 +148,7 @@ Before running the bootstrap script, you need to create a file with user-specifi
    - `NEXT_PUBLIC_AUTH0_DOMAIN`: Your Auth0 tenant domain use your custom domain if you have one, otherwise use the tenant canonical domain (e.g., `auth.mydomain.com` or `my-tenant.us.auth0.com`)
    - `SESSION_ENCRYPTION_SECRET`: A random 32-character string for session encryption
      - Generate one with: `openssl rand -hex 32`
+   - `KV_REST_API_URL` / `KV_REST_API_TOKEN` (optional): Redis credentials for session storage. Leave empty for local development. See [Session storage](#session-storage).
    - `CUSTOM_CLAIMS_NAMESPACE`: A namespace for custom claims (default: `https://example.com`)
 
    > **Note:** The bootstrap script will automatically merge `.env.local.user` into `.env.local`, so you only need to maintain your user-specific values in this file.
@@ -189,6 +191,12 @@ Once the script has successfully completed, a `.env.local` file will be created 
 Now you're ready to start editing to build your own SaaS application! To see this in action, modify `app/page.tsx` in some way and save the file. The browser will hot-reload to show any changes you've made each time you save.
 
 ---
+
+## Session storage
+
+Sessions are stored on the server. By default they are kept in memory, which is suitable for local development only: they are lost when the server restarts and are not shared between serverless instances.
+
+For production, set `KV_REST_API_URL` and `KV_REST_API_TOKEN` to store sessions in Redis.
 
 ## B2B Identity Features to Explore
 

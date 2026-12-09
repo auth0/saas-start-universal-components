@@ -23,6 +23,24 @@ export async function writeEnvFile(
   }).start()
 
   try {
+    const missing = Object.entries({
+      managementClientId,
+      managementClientSecret,
+      dashboardClientId,
+      dashboardClientSecret,
+      myOrgResourceServerId,
+      adminRoleId,
+      memberRoleId,
+      connectionId,
+    })
+      .filter(([, value]) => !value)
+      .map(([name]) => name)
+    if (missing.length > 0) {
+      throw new Error(
+        `Can't write .env.local, these values are missing: ${missing.join(", ")}`
+      )
+    }
+
     // Build bootstrap-managed configuration
     const envContent = `# Auth0 Configuration (managed by bootstrap script)
 SESSION_ENCRYPTION_SECRET='${generateRandomSecret()}'

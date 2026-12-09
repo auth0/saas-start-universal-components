@@ -8,6 +8,8 @@ declare namespace NodeJS {
     NEXT_PUBLIC_AUTH0_DOMAIN: string // The domain used to make authentication requests (can be a custom domain)
     AUTH0_MANAGEMENT_API_DOMAIN: string // The domain used to make management API requests
     SESSION_ENCRYPTION_SECRET: string
+    KV_REST_API_URL?: string // Optional: Redis-backed sessions; in-memory otherwise
+    KV_REST_API_TOKEN?: string
 
     // Client ID and secret for the application within the context of an organization
     AUTH0_CLIENT_ID: string
