@@ -230,13 +230,14 @@ export async function buildChangePlan(resources, domain) {
     plan.roles.member = checkMemberRoleChanges(resources.roles)
 
     // Default Organization Template (deletion behavior and the admin role for new organizations)
-    plan.organizationTemplate = checkOrganizationTemplateChanges(
+    plan.organizationTemplate = await checkOrganizationTemplateChanges(
       resources.organizationTemplates,
       {
         connectionProfileId: plan.connectionProfile.existing?.id,
         userAttributeProfileId: plan.userAttributeProfile.existing?.id,
         adminRoleId: plan.roles.admin.existing?.id,
         dashboardClientId: plan.clients.dashboard.existing?.client_id,
+        roleIds: resources.roles.map((role) => role.id),
       }
     )
 
