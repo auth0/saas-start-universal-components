@@ -268,12 +268,21 @@ async function main() {
 
   // 7j. Default Organization Template (needs the admin role, both profiles and the dashboard client)
   console.log("Configuring Organization Template...")
-  await applyOrganizationTemplateChanges(plan.organizationTemplate, {
-    connectionProfileId: connectionProfile.id,
-    userAttributeProfileId: userAttributeProfile.id,
-    adminRoleId: adminRole.id,
-    dashboardClientId: dashboardClient.client_id,
-  })
+  const incompleteSteps = []
+  const templateResult = await applyOrganizationTemplateChanges(
+    plan.organizationTemplate,
+    {
+      connectionProfileId: connectionProfile.id,
+      userAttributeProfileId: userAttributeProfile.id,
+      adminRoleId: adminRole.id,
+      dashboardClientId: dashboardClient.client_id,
+    }
+  )
+  if (templateResult.error) {
+    incompleteSteps.push(
+      `Organization Template was not configured (${templateResult.error}). Creating organizations from My Account won't work until it is; fix the cause and re-run the bootstrap.`
+    )
+  }
   console.log("")
 
   // 7k. Actions
@@ -317,6 +326,13 @@ async function main() {
     memberRole.id,
     connection.id
   )
+
+  if (incompleteSteps.length > 0) {
+    console.log("\n⚠️  Bootstrap finished, but some steps were not applied:")
+    incompleteSteps.forEach((step) => console.log(`  - ${step}`))
+    console.log("")
+    process.exit(1)
+  }
 
   // Done!
   console.log("\n✅ Bootstrap complete!\n")

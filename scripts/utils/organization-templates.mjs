@@ -111,14 +111,49 @@ function assignmentRestrictionsDrift(template) {
     .map(([key]) => key)
 }
 
+const isNotFound = (value) =>
+  value?.statusCode === 404 ||
+  /\b404\b|not found/i.test(`${value?.stderr ?? ""} ${value?.message ?? ""}`)
+
+/**
+ * Find the template's admin role IDs that no longer exist on the tenant.
+ * IDs missing from the discovered roles are looked up, since the role list may be a single page.
+ * @param {string[]|undefined} assignedRoleIds - The template's admin_roles_assignment
+ * @param {string[]|undefined} knownRoleIds - IDs of the roles discovered on the tenant
+ * @returns {Promise<string[]>} The IDs to drop from the template
+ */
+async function findDeletedRoleIds(assignedRoleIds, knownRoleIds) {
+  if (!assignedRoleIds?.length || !knownRoleIds) return []
+
+  const deleted = []
+  for (const id of assignedRoleIds.filter((id) => !knownRoleIds.includes(id))) {
+    try {
+      if (isNotFound(await auth0ApiCall("get", `roles/${id}`))) deleted.push(id)
+    } catch (e) {
+      if (isNotFound(e)) deleted.push(id)
+    }
+  }
+  return deleted
+}
+
 /**
  * Describe how another default template differs from what SaaStart needs.
  * It is never changed, so these are only reported.
  */
-function describeOtherDefaultIssues(template, dashboardClientId) {
+async function describeOtherDefaultIssues(template, dashboardClientId, roleIds) {
   const issues = []
   if (!template.admin_roles_assignment?.length) {
     issues.push("it assigns no admin role (creating an organization needs one)")
+  } else {
+    const deletedRoleIds = await findDeletedRoleIds(
+      template.admin_roles_assignment,
+      roleIds
+    )
+    if (deletedRoleIds.length > 0) {
+      issues.push(
+        `its admin roles include ${deletedRoleIds.length} deleted role(s) (${deletedRoleIds.join(", ")}), so creating an organization will fail`
+      )
+    }
   }
   if (
     template.organization_deletion_behavior !== ORGANIZATION_DELETION_BEHAVIOR
@@ -156,14 +191,15 @@ function describeOtherDefaultIssues(template, dashboardClientId) {
  * deletion behavior, allowed strategies, invitation landing client, third-party client access).
  * An ID that is not created yet counts as drift.
  * @param {Array|null} existingTemplates - Result of fetchOrganizationTemplates
- * @param {object} refs - IDs to link: connectionProfileId, userAttributeProfileId, adminRoleId, dashboardClientId
+ * @param {object} refs - IDs to link: connectionProfileId, userAttributeProfileId, adminRoleId, dashboardClientId, roleIds
  */
-export function checkOrganizationTemplateChanges(existingTemplates, refs) {
+export async function checkOrganizationTemplateChanges(existingTemplates, refs) {
   const {
     connectionProfileId,
     userAttributeProfileId,
     adminRoleId,
     dashboardClientId,
+    roleIds,
   } = refs
 
   if (existingTemplates === null) {
@@ -183,7 +219,11 @@ export function checkOrganizationTemplateChanges(existingTemplates, refs) {
     (t) => t.is_default && t.name !== ORGANIZATION_TEMPLATE_NAME
   )
   if (otherDefault && !existing?.is_default) {
-    const issues = describeOtherDefaultIssues(otherDefault, dashboardClientId)
+    const issues = await describeOtherDefaultIssues(
+      otherDefault,
+      dashboardClientId,
+      roleIds
+    )
     return createChangeItem(ChangeAction.SKIP, {
       resource: "Organization Template",
       name: ORGANIZATION_TEMPLATE_NAME,
@@ -215,9 +255,21 @@ export function checkOrganizationTemplateChanges(existingTemplates, refs) {
       `Set organization_deletion_behavior to "${ORGANIZATION_DELETION_BEHAVIOR}" (currently "${existing.organization_deletion_behavior ?? "unset"}")`
     )
   }
-  if (!adminRoleId || !existing.admin_roles_assignment?.includes(adminRoleId)) {
+  const deletedRoleIds = await findDeletedRoleIds(
+    existing.admin_roles_assignment,
+    roleIds
+  )
+  const adminRoleMissing =
+    !adminRoleId || !existing.admin_roles_assignment?.includes(adminRoleId)
+  if (adminRoleMissing || deletedRoleIds.length > 0) {
     updates.adminRole = true
-    changes.push("Assign the admin role")
+    updates.deletedRoleIds = deletedRoleIds
+    if (deletedRoleIds.length > 0) {
+      changes.push(
+        `Remove ${deletedRoleIds.length} deleted role(s) from the admin roles`
+      )
+    }
+    if (adminRoleMissing) changes.push("Assign the admin role")
   }
   if (
     !connectionProfileId ||
@@ -280,9 +332,12 @@ function buildTemplatePatch(updates, existing, refs) {
   }
   if (updates.adminRole && refs.adminRoleId) {
     // Keep any roles that were added to the template by hand.
+    const deleted = new Set(updates.deletedRoleIds ?? [])
     patch.admin_roles_assignment = [
       ...new Set([
-        ...(existing.admin_roles_assignment ?? []),
+        ...(existing.admin_roles_assignment ?? []).filter(
+          (id) => !deleted.has(id)
+        ),
         refs.adminRoleId,
       ]),
     ]
@@ -330,10 +385,10 @@ async function applyDiscoveryPolicy(templateId) {
 
 /**
  * Apply Organization Template changes.
- * Failures are reported as warnings so the rest of the bootstrap still completes.
+ * Failures are warned about and returned, so the rest of the bootstrap still runs.
  * @param {object} changePlan - Change item from checkOrganizationTemplateChanges
  * @param {object} refs - IDs to link: connectionProfileId, userAttributeProfileId, adminRoleId, dashboardClientId
- * @returns {Promise<object|null>} The organization template, or null when unavailable
+ * @returns {Promise<{template: object|null, error: string|null}>} The template, and the error when it failed
  */
 export async function applyOrganizationTemplateChanges(changePlan, refs) {
   const {
@@ -346,13 +401,13 @@ export async function applyOrganizationTemplateChanges(changePlan, refs) {
   if (changePlan.action === ChangeAction.SKIP && !changePlan.existing) {
     const spinner = ora({ text: `Organization Template` }).start()
     spinner.warn(`Skipped Organization Template: ${changePlan.note}`)
-    return null
+    return { template: null, error: null }
   }
 
   if (changePlan.action === ChangeAction.SKIP) {
     const spinner = ora({ text: `Organization Template is up to date` }).start()
     spinner.succeed()
-    return changePlan.existing
+    return { template: changePlan.existing, error: null }
   }
 
   const spinner = ora({
@@ -397,9 +452,9 @@ export async function applyOrganizationTemplateChanges(changePlan, refs) {
       // Keep the template's own fields (such as its id) even if the response is partial
       template = { ...template, ...(await applyDiscoveryPolicy(template.id)) }
     }
-    return template
+    return { template, error: null }
   } catch (e) {
     spinner.warn(`Could not configure the Organization Template: ${e.message}`)
-    return null
+    return { template: null, error: e.message }
   }
 }
