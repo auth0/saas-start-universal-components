@@ -4,5 +4,6 @@
  */
 export function signInToOrganization(organizationId: string, returnTo: string) {
   const params = new URLSearchParams({ organization: organizationId, returnTo })
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.assign(`/auth/login?${params.toString()}`)
 }

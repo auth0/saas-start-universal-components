@@ -11,11 +11,11 @@ export default function SSO() {
   const router = useRouter()
   const handleCreate = useCallback((): void => {
     router.push("/dashboard/organization/sso/create/")
-  }, [])
+  }, [router])
 
   const handleEdit = useCallback((provider: IdpKnownResponse): void => {
     router.push(`/dashboard/organization/sso/edit/${provider.id}`)
-  }, [])
+  }, [router])
 
   const createAction = useMemo(
     () => ({
