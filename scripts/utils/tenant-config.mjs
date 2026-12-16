@@ -4,6 +4,31 @@ import ora from "ora"
 import { auth0ApiCall } from "./auth0-api.mjs"
 import { ChangeAction, createChangeItem } from "./change-plan.mjs"
 
+/** Where Auth0 sends users after they verify their email. */
+export const VERIFY_EMAIL_RESULT_URL = `{{ application.callback_domain }}/onboarding/create`
+
+/**
+ * Check a verify_email template read back from the tenant against what the bootstrap
+ * wants. Auth0 can reject the write (for example, a custom `resultUrl` on a non-enterprise
+ * tenant) while the CLI still exits 0 with no output, so the tenant is the source of truth.
+ * @param {object|null|undefined} template - Response of GET email-templates/verify_email
+ * @returns {string|null} What is wrong, or null when the template is as desired
+ */
+export function findEmailTemplateProblem(template) {
+  if (!template) return "the template was not found after writing it"
+  if (template.statusCode >= 400) {
+    return `the template could not be read back: ${template.message || template.error}`
+  }
+  if (template.template !== "verify_email") {
+    return "the template was not found after writing it"
+  }
+  if (template.resultUrl !== VERIFY_EMAIL_RESULT_URL) {
+    return `resultUrl is "${template.resultUrl}", expected "${VERIFY_EMAIL_RESULT_URL}"`
+  }
+  if (template.enabled !== true) return "the template is not enabled"
+  return null
+}
+
 // ============================================================================
 // CHECK FUNCTIONS - Determine what changes are needed
 // ============================================================================
@@ -92,12 +117,7 @@ export async function checkEmailTemplatesChanges() {
 
     if (existing && existing.template === "verify_email") {
       // Check if important fields match
-      const desiredResultUrl = `{{ application.callback_domain }}/onboarding/create`
-      const desiredEnabled = true
-
-      const needsUpdate =
-        existing.resultUrl !== desiredResultUrl ||
-        existing.enabled !== desiredEnabled
+      const needsUpdate = findEmailTemplateProblem(existing) !== null
 
       if (needsUpdate) {
         return createChangeItem(ChangeAction.UPDATE, {
@@ -243,74 +263,102 @@ export async function applyPromptSettingsChanges(changePlan) {
 }
 
 /**
- * Apply Email Templates changes
+ * Read the verify_email template back from the tenant.
+ * @returns {Promise<object|null>} The template, or an API error body
  */
-export async function applyEmailTemplatesChanges(changePlan) {
+async function readEmailTemplate() {
+  return auth0ApiCall("get", "email-templates/verify_email")
+}
+
+/**
+ * Apply Email Templates changes. A tenant that does not allow the template (a custom
+ * `resultUrl` needs an enterprise tenant) does not stop the bootstrap: the step is skipped
+ * and the reason is returned.
+ * @param {object} changePlan - The email templates change-plan item
+ * @param {object} [deps] - Overridable for tests
+ * @param {(changePlan: object) => Promise<void>} [deps.write] - Creates or updates the template
+ * @param {() => Promise<object|null>} [deps.read] - Reads the template back
+ * @returns {Promise<{error: string|null}>} The reason the template was not configured, or null
+ */
+export async function applyEmailTemplatesChanges(
+  changePlan,
+  { write = writeEmailTemplate, read = readEmailTemplate } = {}
+) {
   if (changePlan.action === ChangeAction.SKIP) {
     const spinner = ora({
       text: `Email verification template already configured`,
     }).start()
     spinner.succeed()
-    return
+    return { error: null }
   }
 
+  const isUpdate = changePlan.action === ChangeAction.UPDATE
+  const spinner = ora({
+    text: `${isUpdate ? "Updating" : "Creating"} email verification template`,
+  }).start()
+
+  let problem
+  try {
+    await write(changePlan)
+    problem = findEmailTemplateProblem(await read())
+  } catch (e) {
+    problem = e.stderr?.trim() || e.message
+  }
+
+  if (problem) {
+    spinner.warn(`Skipped email verification template: ${problem}`)
+    return { error: problem }
+  }
+
+  spinner.succeed(
+    `${isUpdate ? "Updated" : "Created"} email verification template`
+  )
+  return { error: null }
+}
+
+/**
+ * Create or update the verify_email template with the Auth0 CLI.
+ * @param {object} changePlan - The email templates change-plan item
+ * @returns {Promise<void>}
+ */
+async function writeEmailTemplate(changePlan) {
   const defaultBody = `<html>\n  <head>\n    <style type=\"text/css\">\n      .ExternalClass,.ExternalClass div,.ExternalClass font,.ExternalClass p,.ExternalClass span,.ExternalClass td,img {line-height: 100%;}#outlook a {padding: 0;}.ExternalClass,.ReadMsgBody {width: 100%;}a,blockquote,body,li,p,table,td {-webkit-text-size-adjust: 100%;-ms-text-size-adjust: 100%;}table,td {mso-table-lspace: 0;mso-table-rspace: 0;}img {-ms-interpolation-mode: bicubic;border: 0;height: auto;outline: 0;text-decoration: none;}table {border-collapse: collapse !important;}#bodyCell,#bodyTable,body {height: 100% !important;margin: 0;padding: 0;font-family: ProximaNova, sans-serif;}#bodyCell {padding: 20px;}#bodyTable {width: 600px;}@font-face {font-family: ProximaNova;src: url(https://cdn.auth0.com/fonts/proxima-nova/proximanova-regular-webfont-webfont.eot);src: url(https://cdn.auth0.com/fonts/proxima-nova/proximanova-regular-webfont-webfont.eot?#iefix)format(\"embedded-opentype\"),url(https://cdn.auth0.com/fonts/proxima-nova/proximanova-regular-webfont-webfont.woff) format(\"woff\");font-weight: 400;font-style: normal;}@font-face {font-family: ProximaNova;src: url(https://cdn.auth0.com/fonts/proxima-nova/proximanova-semibold-webfont-webfont.eot);src: url(https://cdn.auth0.com/fonts/proxima-nova/proximanova-semibold-webfont-webfont.eot?#iefix)format(\"embedded-opentype\"),url(https://cdn.auth0.com/fonts/proxima-nova/proximanova-semibold-webfont-webfont.woff) format(\"woff\");font-weight: 600;font-style: normal;}@media only screen and (max-width: 480px) {#bodyTable,body {width: 100% !important;}a,blockquote,body,li,p,table,td {-webkit-text-size-adjust: none !important;}body {min-width: 100% !important;}#bodyTable {max-width: 600px !important;}#signIn {max-width: 280px !important;}}\n    </style>\n  </head>\n  <body>\n    <center>\n      <table\n        style='width: 600px;-webkit-text-size-adjust: 100%;-ms-text-size-adjust: 100%;mso-table-lspace: 0pt;mso-table-rspace: 0pt;margin: 0;padding: 0;font-family: \"ProximaNova\", sans-serif;border-collapse: collapse !important;height: 100% !important;'\n        align=\"center\"\n        border=\"0\"\n        cellpadding=\"0\"\n        cellspacing=\"0\"\n        height=\"100%\"\n        width=\"100%\"\n        id=\"bodyTable\"\n      >\n        <tr>\n          <td\n            align=\"center\"\n            valign=\"top\"\n            id=\"bodyCell\"\n            style='-webkit-text-size-adjust: 100%;-ms-text-size-adjust: 100%;mso-table-lspace: 0pt;mso-table-rspace: 0pt;margin: 0;padding: 20px;font-family: \"ProximaNova\", sans-serif;height: 100% !important;'\n          >\n            <div class=\"main\">\n              <p\n                style=\"text-align: center;-webkit-text-size-adjust: 100%;-ms-text-size-adjust: 100%; margin-bottom: 30px;\"\n              >\n                <img\n                  src=\"https://cdn.auth0.com/styleguide/2.0.9/lib/logos/img/badge.png\"\n                  width=\"50\"\n                  alt=\"Your logo goes here\"\n                  style=\"-ms-interpolation-mode: bicubic;border: 0;height: auto;line-height: 100%;outline: none;text-decoration: none;\"\n                />\n              </p>\n\n              <h1>Welcome to {{ application.name}}!</h1>\n\n              <p>Thank you for signing up. Please verify your email address by clicking the following link:</p>\n\n              <p><a href=\"{{ url }}\">Confirm my account</a></p>\n\n              <p>\n                If you are having any issues with your account, please don't hesitate to contact us by replying to\n                this mail.\n              </p>\n\n              <br />\n              Thanks!\n              <br />\n\n              <strong>{{ application.name }}</strong>\n\n              <br /><br />\n              <hr style=\"border: 2px solid #EAEEF3; border-bottom: 0; margin: 20px 0;\" />\n              <p style=\"text-align: center;color: #A9B3BC;-webkit-text-size-adjust: 100%;-ms-text-size-adjust: 100%;\">\n                If you did not make this request, please contact us by replying to this mail.\n              </p>\n            </div>\n          </td>\n        </tr>\n      </table>\n    </center>\n  </body>\n</html>`
 
   const templateData = {
     template: "verify_email",
     syntax: "liquid",
-    resultUrl: `{{ application.callback_domain }}/onboarding/create`,
+    resultUrl: VERIFY_EMAIL_RESULT_URL,
     enabled: true,
   }
 
   if (changePlan.action === ChangeAction.UPDATE) {
-    const spinner = ora({
-      text: `Updating email verification template`,
-    }).start()
+    // prettier-ignore
+    const updateArgs = [
+      "api", "patch", "email-templates/verify_email",
+      "--data", JSON.stringify(templateData),
+    ]
 
-    try {
-      // prettier-ignore
-      const updateArgs = [
-        "api", "patch", "email-templates/verify_email",
-        "--data", JSON.stringify(templateData),
-      ]
-
-      await $`auth0 ${updateArgs}`
-      spinner.succeed("Updated email verification template")
-    } catch (e) {
-      spinner.fail(`Failed to update email verification template`)
-      throw e
-    }
+    await $`auth0 ${updateArgs}`
     return
   }
 
   if (changePlan.action === ChangeAction.CREATE) {
-    const spinner = ora({
-      text: `Creating email verification template`,
-    }).start()
+    templateData.body = defaultBody
+    templateData.from = ""
+    templateData.subject = ""
+    templateData.urlLifetimeInSeconds = 432000
+
+    // prettier-ignore
+    const createVerifyEmailTemplateArgs = [
+      "api", "post", "email-templates",
+      "--data", JSON.stringify(templateData),
+    ]
 
     try {
-      templateData.body = defaultBody
-      templateData.from = ""
-      templateData.subject = ""
-      templateData.urlLifetimeInSeconds = 432000
-
-      // prettier-ignore
-      const createVerifyEmailTemplateArgs = [
-        "api", "post", "email-templates",
-        "--data", JSON.stringify(templateData),
-      ]
-
       await $`auth0 ${createVerifyEmailTemplateArgs}`
-      spinner.succeed("Created email verification template")
     } catch (e) {
-      // Template creation might fail if it already exists
-      if (e.message && e.message.includes("already exists")) {
-        spinner.succeed("Email verification template already configured")
-      } else {
-        spinner.fail(`Failed to create email verification template`)
-        throw e
-      }
+      // Template creation might fail if it already exists; the read-back decides
+      if (!e.message?.includes("already exists")) throw e
     }
   }
 }
