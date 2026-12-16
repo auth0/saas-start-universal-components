@@ -58,7 +58,14 @@ Use this to bootstrap a SaaS application with the following commonly needed capa
 
    The tenant you create will be configured automatically by our bootstrapping command during the installation process. You can sign up for a free Auth0 account at [https://auth0.com/signup](https://auth0.com/signup?utm_source=github&utm_medium=thirdpartyutm_campaign=saastart). See [Create Tenants](https://auth0.com/docs/get-started/auth0-overview/create-tenants) in the Auth0 docs if you need help.
 
-   Once you've created a tenant, nothing else needs to be done inside Auth0 - you can return to this README.md and begin completing the steps below.
+4. Activate the My Organization API and the My Account API on your new tenant.
+
+   1. In the [Auth0 Dashboard](https://manage.auth0.com/dashboard/), go to **Applications > APIs**.
+   2. On the **My Account API** card, click **Activate**.
+   3. On the **My Organization API** card (Early Access), click **Activate**. Activating it means you agree to the applicable Free Trial terms in Okta's Master Subscription Agreement.
+   4. Confirm that both APIs now appear in the API list.
+
+   Once both APIs are active, you can return to this README.md and begin completing the steps below.
 
 ### Step One: Clone and install dependencies
 
