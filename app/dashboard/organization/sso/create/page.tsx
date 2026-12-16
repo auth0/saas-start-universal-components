@@ -13,7 +13,7 @@ export default function SsoProviderCreatePage() {
 
   const handleCreate = useCallback((): void => {
     router.push('/dashboard/organization/sso');
-  }, []);
+  }, [router]);
 
   const completeGuidedSetupAction = useMemo(
     () => ({

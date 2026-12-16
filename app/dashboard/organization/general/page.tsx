@@ -17,6 +17,8 @@ export default function GeneralSettings() {
         deleteAction={{
           // The session belongs to the deleted organization, so sign out.
           onAfter: () => {
+            // Auth routes are server handlers, not Next.js pages: needs a full navigation.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
             window.location.assign("/auth/logout")
             return true
           },
