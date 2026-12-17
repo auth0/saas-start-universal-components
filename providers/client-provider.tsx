@@ -21,10 +21,6 @@ export function ClientProvider({ children }: ClientProviderProps) {
       themeSettings={{
         mode: resolvedTheme === "dark" ? "dark" : "light",
         theme: "default",
-        variables: {
-          light: { "--auth0-ring": "hsl(0 0% 4% / 0.2)" },
-          dark: { "--auth0-ring": "hsl(0 0% 83.1% / 0.2)" },
-        },
       }}
     >
       {children}

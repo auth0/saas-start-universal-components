@@ -28,7 +28,7 @@
 
   --color-border: var(--color-border);
 
-  --color-ring: var(--auth0-ring, var(--ring));
+  --color-ring: var(--ring);
 
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
@@ -126,7 +126,8 @@
   --hover: hsl(240 6% 96%);
   --border: hsl(240 6% 96%);
   --input: hsl(0 0% 100%);
-  --ring: hsl(0 0% 4%);
+  --ring: hsl(0 0% 4% / 0.2);
+  --color-destructive-border: oklch(51.17% 0.1823 30.25);
 
   --field: hsl(0 0% 100%);
 
@@ -161,7 +162,7 @@
   --hover: hsl(240 6% 10%);
   --border: hsl(240 4% 10%);
   --input: hsl(240 5% 26%);
-  --ring: hsl(0 0% 83.1%);
+  --ring: hsl(0 0% 83.1% / 0.2);
 
   --field: hsl(0 0% 0%);
 }
