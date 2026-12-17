@@ -5,6 +5,7 @@ import {
   applyAddRoleToTokensActionChanges,
   applySecurityPoliciesActionChanges,
 } from "./utils/actions.mjs"
+import { createApplyTracker } from "./utils/apply-tracker.mjs"
 import { applyBrandingChanges } from "./utils/branding.mjs"
 // Import apply functions
 import {
@@ -52,6 +53,9 @@ import {
   validateRequiredScopes,
   validateTenant,
 } from "./utils/validation.mjs"
+
+// Set once the apply phase starts, so the top-level handler can say what was applied.
+let applyTracker = null
 
 // ============================================================================
 // Main Bootstrap Flow
@@ -168,139 +172,214 @@ async function main() {
   // Step 7: Apply Changes
   console.log("⚙️  Step 7: Applying Changes\n")
 
+  // Same order as the steps below.
+  const tracker = (applyTracker = createApplyTracker([
+    plan.tenantConfig.settings,
+    plan.tenantConfig.prompts,
+    plan.tenantConfig.emailTemplates,
+    plan.tenantConfig.mfaFactors,
+    plan.branding,
+    plan.connectionProfile,
+    plan.userAttributeProfile,
+    plan.clients.management,
+    plan.clientGrants.management,
+    plan.clients.dashboard,
+    plan.resourceServer,
+    plan.myAccountResourceServer,
+    plan.clientGrants.myOrg,
+    plan.clientGrants.myAccount,
+    plan.connection,
+    plan.roles.admin,
+    plan.roles.member,
+    plan.organizationTemplate,
+    plan.actions.securityPolicies,
+    plan.actions.addDefaultRole,
+    plan.actions.addRoleToTokens,
+    plan.actions.bindings,
+  ]))
+
   // 7a. Tenant Configuration
   console.log("Configuring Tenant...")
-  await applyTenantSettingsChanges(plan.tenantConfig.settings)
-  await applyPromptSettingsChanges(plan.tenantConfig.prompts)
-  await applyEmailTemplatesChanges(plan.tenantConfig.emailTemplates)
-  await applyMFAFactorsChanges(plan.tenantConfig.mfaFactors)
+  await tracker.run(plan.tenantConfig.settings, () =>
+    applyTenantSettingsChanges(plan.tenantConfig.settings)
+  )
+  await tracker.run(plan.tenantConfig.prompts, () =>
+    applyPromptSettingsChanges(plan.tenantConfig.prompts)
+  )
+  await tracker.run(plan.tenantConfig.emailTemplates, () =>
+    applyEmailTemplatesChanges(plan.tenantConfig.emailTemplates)
+  )
+  await tracker.run(plan.tenantConfig.mfaFactors, () =>
+    applyMFAFactorsChanges(plan.tenantConfig.mfaFactors)
+  )
   console.log("")
 
   // 7b. Branding
   console.log("Configuring Branding...")
-  await applyBrandingChanges(plan.branding)
+  await tracker.run(plan.branding, () => applyBrandingChanges(plan.branding))
   console.log("")
 
   // 7c. Profiles (needed for Dashboard Client)
   console.log("Configuring Profiles...")
-  const connectionProfile = await applyConnectionProfileChanges(
-    plan.connectionProfile
+  const connectionProfile = await tracker.run(plan.connectionProfile, () =>
+    applyConnectionProfileChanges(plan.connectionProfile)
   )
-  const userAttributeProfile = await applyUserAttributeProfileChanges(
-    plan.userAttributeProfile
+  const userAttributeProfile = await tracker.run(
+    plan.userAttributeProfile,
+    () => applyUserAttributeProfileChanges(plan.userAttributeProfile)
   )
   console.log("")
 
   // 7d. Management Client
   console.log("Configuring Management Client...")
-  const managementClient = await applyManagementClientChanges(
-    plan.clients.management
+  const managementClient = await tracker.run(
+    plan.clients.management,
+    async () => {
+      const client = await applyManagementClientChanges(plan.clients.management)
+      requireClientSecret(client, MANAGEMENT_CLIENT_NAME)
+      return client
+    }
   )
-  requireClientSecret(managementClient, MANAGEMENT_CLIENT_NAME)
-  await applyManagementClientGrantChanges(
-    plan.clientGrants.management,
-    domain,
-    managementClient.client_id
+  await tracker.run(plan.clientGrants.management, () =>
+    applyManagementClientGrantChanges(
+      plan.clientGrants.management,
+      domain,
+      managementClient.client_id
+    )
   )
   console.log("")
 
   // 7e. Dashboard Client (refresh-token policies + scopes for both APIs)
   console.log("Configuring Dashboard Client...")
-  const dashboardClient = await applyDashboardClientChanges(
+  const dashboardClient = await tracker.run(
     plan.clients.dashboard,
-    connectionProfile.id,
-    userAttributeProfile.id,
-    domain,
-    MYORG_API_SCOPES,
-    plan.myAccountApiScopes
+    async () => {
+      const client = await applyDashboardClientChanges(
+        plan.clients.dashboard,
+        connectionProfile.id,
+        userAttributeProfile.id,
+        domain,
+        MYORG_API_SCOPES,
+        plan.myAccountApiScopes
+      )
+      requireClientSecret(client, DASHBOARD_CLIENT_NAME)
+      return client
+    }
   )
-  requireClientSecret(dashboardClient, DASHBOARD_CLIENT_NAME)
   console.log("")
 
   // 7f. Resource Servers
   console.log("Configuring My Organization API...")
-  const myOrgResourceServer = await applyMyOrgResourceServerChanges(
-    plan.resourceServer,
-    domain
+  const myOrgResourceServer = await tracker.run(plan.resourceServer, () =>
+    applyMyOrgResourceServerChanges(plan.resourceServer, domain)
   )
   console.log("")
 
   console.log("Configuring My Account API...")
-  await applyMyAccountResourceServerChanges(
-    plan.myAccountResourceServer,
-    domain
+  await tracker.run(plan.myAccountResourceServer, () =>
+    applyMyAccountResourceServerChanges(plan.myAccountResourceServer, domain)
   )
   console.log("")
 
   // 7g. Grant API access to Dashboard Client
   console.log("Configuring Client Grants...")
-  await applyMyOrgClientGrantChanges(
-    plan.clientGrants.myOrg,
-    domain,
-    dashboardClient.client_id
+  await tracker.run(plan.clientGrants.myOrg, () =>
+    applyMyOrgClientGrantChanges(
+      plan.clientGrants.myOrg,
+      domain,
+      dashboardClient.client_id
+    )
   )
-  await applyMyAccountClientGrantChanges(
-    plan.clientGrants.myAccount,
-    domain,
-    dashboardClient.client_id
+  await tracker.run(plan.clientGrants.myAccount, () =>
+    applyMyAccountClientGrantChanges(
+      plan.clientGrants.myAccount,
+      domain,
+      dashboardClient.client_id
+    )
   )
   console.log("")
 
   // 7h. Database Connection
   console.log("Configuring Database Connection...")
-  const connection = await applyDatabaseConnectionChanges(
-    plan.connection,
-    managementClient.client_id,
-    dashboardClient.client_id
-  )
-  if (!connection?.id) {
-    throw new Error(
-      "The database connection has no ID, so DEFAULT_CONNECTION_ID can't be set. Check the connection in the dashboard and run the bootstrap again."
+  const connection = await tracker.run(plan.connection, async () => {
+    const created = await applyDatabaseConnectionChanges(
+      plan.connection,
+      managementClient.client_id,
+      dashboardClient.client_id
     )
-  }
+    if (!created?.id) {
+      throw new Error(
+        "The database connection has no ID, so DEFAULT_CONNECTION_ID can't be set. Check the connection in the dashboard and run the bootstrap again."
+      )
+    }
+    return created
+  })
   console.log("")
 
   // 7i. Roles
   console.log("Configuring Roles...")
-  const adminRole = await applyAdminRoleChanges(plan.roles.admin)
-  const memberRole = await applyMemberRoleChanges(plan.roles.member)
+  const adminRole = await tracker.run(plan.roles.admin, () =>
+    applyAdminRoleChanges(plan.roles.admin)
+  )
+  const memberRole = await tracker.run(plan.roles.member, () =>
+    applyMemberRoleChanges(plan.roles.member)
+  )
   console.log("")
 
   // 7j. Default Organization Template (needs the admin role, both profiles and the dashboard client)
   console.log("Configuring Organization Template...")
-  await applyOrganizationTemplateChanges(plan.organizationTemplate, {
-    connectionProfileId: connectionProfile.id,
-    userAttributeProfileId: userAttributeProfile.id,
-    adminRoleId: adminRole.id,
-    dashboardClientId: dashboardClient.client_id,
-  })
+  const templateResult = await tracker.run(plan.organizationTemplate, () =>
+    applyOrganizationTemplateChanges(plan.organizationTemplate, {
+      connectionProfileId: connectionProfile.id,
+      userAttributeProfileId: userAttributeProfile.id,
+      adminRoleId: adminRole.id,
+      dashboardClientId: dashboardClient.client_id,
+    })
+  )
+  if (templateResult.error) {
+    tracker.softFail(
+      plan.organizationTemplate,
+      `${templateResult.error}. Creating organizations from My Account won't work until it is applied; fix the cause and re-run the bootstrap.`
+    )
+  }
   console.log("")
 
   // 7k. Actions
   console.log("Configuring Actions...")
-  const securityPoliciesAction = await applySecurityPoliciesActionChanges(
+  const securityPoliciesAction = await tracker.run(
     plan.actions.securityPolicies,
-    dashboardClient.client_id
+    () =>
+      applySecurityPoliciesActionChanges(
+        plan.actions.securityPolicies,
+        dashboardClient.client_id
+      )
   )
-  const addDefaultRoleAction = await applyAddDefaultRoleActionChanges(
+  const addDefaultRoleAction = await tracker.run(
     plan.actions.addDefaultRole,
-    domain,
-    managementClient.client_id,
-    managementClient.client_secret,
-    memberRole.id
+    () =>
+      applyAddDefaultRoleActionChanges(
+        plan.actions.addDefaultRole,
+        domain,
+        managementClient.client_id,
+        managementClient.client_secret,
+        memberRole.id
+      )
   )
-  const addRoleToTokensAction = await applyAddRoleToTokensActionChanges(
-    plan.actions.addRoleToTokens
+  const addRoleToTokensAction = await tracker.run(
+    plan.actions.addRoleToTokens,
+    () => applyAddRoleToTokensActionChanges(plan.actions.addRoleToTokens)
   )
   console.log("")
 
   // 7l. Action Trigger Bindings
   console.log("Configuring Action Trigger Bindings...")
-  await applyActionTriggerBindingsChanges(
-    plan.actions.bindings,
-    addDefaultRoleAction,
-    addRoleToTokensAction,
-    securityPoliciesAction
+  await tracker.run(plan.actions.bindings, () =>
+    applyActionTriggerBindingsChanges(
+      plan.actions.bindings,
+      addDefaultRoleAction,
+      addRoleToTokensAction,
+      securityPoliciesAction
+    )
   )
   console.log("")
 
@@ -317,6 +396,13 @@ async function main() {
     memberRole.id,
     connection.id
   )
+
+  if (tracker.hasFailures()) {
+    console.log("\n⚠️  Bootstrap finished, but some steps were not applied:")
+    tracker.summaryLines().forEach((line) => console.log(line))
+    console.log("")
+    process.exit(1)
+  }
 
   // Done!
   console.log("\n✅ Bootstrap complete!\n")
@@ -361,5 +447,13 @@ function checkForChanges(plan) {
 // Run the main function
 main().catch((error) => {
   console.error("\n❌ Bootstrap failed:", error.message)
+  const summary = applyTracker?.summaryLines() ?? []
+  if (summary.length > 0) {
+    console.error("")
+    summary.forEach((line) => console.error(line))
+    console.error(
+      "\nRe-run the bootstrap to continue. Steps already applied are detected and skipped."
+    )
+  }
   process.exit(1)
 })
