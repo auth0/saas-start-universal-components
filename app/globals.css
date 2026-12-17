@@ -28,8 +28,6 @@
 
   --color-border: var(--color-border);
 
-  --color-ring: var(--ring);
-
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-border: var(--color-destructive-border);
@@ -96,6 +94,14 @@
   --radius-7xl: var(--radius);
   --radius-8xl: var(--radius);
   --radius-9xl: var(--radius);
+}
+
+@theme {
+  --color-ring: var(--ring);
+}
+
+.auth0-universal {
+  --color-ring: color-mix(in oklab, var(--ring) 20%, transparent);
 }
 
 :root {
