@@ -112,8 +112,7 @@ function assignmentRestrictionsDrift(template) {
 }
 
 const isNotFound = (value) =>
-  value?.statusCode === 404 ||
-  /\b404\b|not found/i.test(`${value?.stderr ?? ""} ${value?.message ?? ""}`)
+  value?.statusCode === 404 || /\b404\b/.test(value?.stderr ?? "")
 
 /**
  * Find the template's admin role IDs that no longer exist on the tenant.
@@ -128,7 +127,14 @@ async function findDeletedRoleIds(assignedRoleIds, knownRoleIds) {
   const deleted = []
   for (const id of assignedRoleIds.filter((id) => !knownRoleIds.includes(id))) {
     try {
-      if (isNotFound(await auth0ApiCall("get", `roles/${id}`))) deleted.push(id)
+      if (
+        isNotFound(
+          await auth0ApiCall("get", `roles/${id}`, null, undefined, null, {
+            quiet: true,
+          })
+        )
+      )
+        deleted.push(id)
     } catch (e) {
       if (isNotFound(e)) deleted.push(id)
     }
@@ -140,7 +146,11 @@ async function findDeletedRoleIds(assignedRoleIds, knownRoleIds) {
  * Describe how another default template differs from what SaaStart needs.
  * It is never changed, so these are only reported.
  */
-async function describeOtherDefaultIssues(template, dashboardClientId, roleIds) {
+async function describeOtherDefaultIssues(
+  template,
+  dashboardClientId,
+  roleIds
+) {
   const issues = []
   if (!template.admin_roles_assignment?.length) {
     issues.push("it assigns no admin role (creating an organization needs one)")
@@ -193,7 +203,10 @@ async function describeOtherDefaultIssues(template, dashboardClientId, roleIds) 
  * @param {Array|null} existingTemplates - Result of fetchOrganizationTemplates
  * @param {object} refs - IDs to link: connectionProfileId, userAttributeProfileId, adminRoleId, dashboardClientId, roleIds
  */
-export async function checkOrganizationTemplateChanges(existingTemplates, refs) {
+export async function checkOrganizationTemplateChanges(
+  existingTemplates,
+  refs
+) {
   const {
     connectionProfileId,
     userAttributeProfileId,

@@ -45,7 +45,8 @@ export async function auth0ApiCall(
   endpoint,
   data = null,
   timeout = DEFAULT_API_TIMEOUT,
-  query = null
+  query = null,
+  { quiet = false } = {}
 ) {
   const args = ["api", method, endpoint, "--no-input"]
 
@@ -83,7 +84,8 @@ export async function auth0ApiCall(
       )
       return null
     }
-    console.warn(`⚠️  Warning: API Call failed: ${e.message}`)
+    // quiet: the caller expects this call to fail and handles the error itself
+    if (!quiet) console.warn(`⚠️  Warning: API Call failed: ${e.message}`)
     throw e
   }
 }
