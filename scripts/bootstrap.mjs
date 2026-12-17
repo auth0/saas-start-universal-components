@@ -40,6 +40,7 @@ import {
   applyAdminRoleChanges,
   applyMemberRoleChanges,
 } from "./utils/roles.mjs"
+import { preflightCliScopes } from "./utils/scope-check.mjs"
 import {
   applyEmailTemplatesChanges,
   applyMFAFactorsChanges,
@@ -94,6 +95,7 @@ async function main() {
   await checkAuth0CLI()
   await validateAuth0Session()
   const domain = await validateTenant(tenantName)
+  await preflightCliScopes()
   console.log("")
 
   // Feature: Full SaaStart Experience

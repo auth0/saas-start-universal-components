@@ -7,52 +7,10 @@ import {
   MYACCOUNT_API_SCOPES_DESIRED,
   MYORG_API_SCOPES,
 } from "./resource-servers.mjs"
+import { BOOTSTRAP_SCOPES } from "./scope-check.mjs"
 
 // Timeout for CLI commands (15 seconds)
 const CLI_TIMEOUT = 15000
-
-// All scopes needed for bootstrap operations
-const BOOTSTRAP_SCOPES = [
-  "read:clients",
-  "create:clients",
-  "update:clients",
-  "read:client_keys",
-  "read:roles",
-  "create:roles",
-  "update:roles",
-  "read:resource_servers",
-  "create:resource_servers",
-  "update:resource_servers",
-  "read:connections",
-  "create:connections",
-  "update:connections",
-  "read:client_grants",
-  "create:client_grants",
-  "update:client_grants",
-  "delete:client_grants",
-  "read:actions",
-  "create:actions",
-  "update:actions",
-  "read:triggers",
-  "update:triggers",
-  "read:branding",
-  "update:branding",
-  "read:email_templates",
-  "create:email_templates",
-  "update:email_templates",
-  "read:guardian_factors",
-  "update:guardian_factors",
-  "update:tenant_settings",
-  "read:connection_profiles",
-  "create:connection_profiles",
-  "update:connection_profiles",
-  "read:user_attribute_profiles",
-  "create:user_attribute_profiles",
-  "update:user_attribute_profiles",
-  "read:organization_templates",
-  "create:organization_templates",
-  "update:organization_templates",
-]
 
 /**
  * Check Node.js version
@@ -342,8 +300,28 @@ export async function validateTenant(tenantName) {
 }
 
 /**
- * Validate that required API scopes are available on the tenant
- * Soft warning - if an API or scope is missing, warns the user and offers to
+ * The My Organization / My Account APIs that are not on the tenant.
+ * The bootstrap can't create them, so there's nothing it can configure without them.
+ * @param {object} resources - Discovered resources from the tenant
+ * @param {string} domain - The tenant domain
+ * @returns {Array<{api: string}>} The missing APIs
+ */
+export function findMissingApis(resources, domain) {
+  const hasApi = (path) =>
+    resources.resourceServers.some(
+      (rs) => rs.identifier === `https://${domain}/${path}/`
+    )
+
+  const missing = []
+  if (!hasApi("my-org")) missing.push({ api: "My Organization API" })
+  if (!hasApi("me")) missing.push({ api: "My Account API" })
+  return missing
+}
+
+/**
+ * Validate that both APIs are on the tenant and have the scopes the bootstrap expects.
+ * A missing API stops the bootstrap. Missing scopes on an API that exists warn and let the
+ * user continue.
  * @param {object} resources - Discovered resources from the tenant
  * @param {string} domain - The tenant domain
  */
@@ -352,63 +330,61 @@ export async function validateRequiredScopes(resources, domain) {
     text: `Validating required API scopes`,
   }).start()
 
+  const missingApis = findMissingApis(resources, domain)
+  if (missingApis.length > 0) {
+    spinner.fail("Required APIs are not active on this tenant")
+    console.error("")
+    for (const { api } of missingApis) {
+      console.error(`❌ ${api} is not active on ${domain}.`)
+    }
+    console.error(
+      "\n   The bootstrap can't activate them. In the Auth0 Dashboard, go to"
+    )
+    console.error(
+      "   Applications > APIs and activate the missing API, then run the bootstrap again."
+    )
+    console.error(
+      '   Steps: README.md, prerequisite "Activate the My Organization API and the My Account API".\n'
+    )
+    process.exit(1)
+  }
+
   const warnings = []
 
   // Check My Organization API scopes
   const myOrgApi = resources.resourceServers.find(
     (rs) => rs.identifier === `https://${domain}/my-org/`
   )
-
-  if (!myOrgApi) {
+  const availableMyOrgScopes = myOrgApi.scopes?.map((s) => s.value) || []
+  const missingMyOrgScopes = MYORG_API_SCOPES.filter(
+    (scope) => !availableMyOrgScopes.includes(scope)
+  )
+  if (missingMyOrgScopes.length > 0) {
     warnings.push({
       api: "My Organization API",
-      issue: "API not found on tenant",
-      suggestion: "Ensure your tenant has the My Organization feature enabled",
+      issue: `Missing ${missingMyOrgScopes.length} required scope(s)`,
+      missing: missingMyOrgScopes,
+      suggestion: "Contact Auth0 support to enable these scopes on your tenant",
     })
-  } else {
-    const availableMyOrgScopes = myOrgApi.scopes?.map((s) => s.value) || []
-    const missingMyOrgScopes = MYORG_API_SCOPES.filter(
-      (scope) => !availableMyOrgScopes.includes(scope)
-    )
-    if (missingMyOrgScopes.length > 0) {
-      warnings.push({
-        api: "My Organization API",
-        issue: `Missing ${missingMyOrgScopes.length} required scope(s)`,
-        missing: missingMyOrgScopes,
-        suggestion:
-          "Contact Auth0 support to enable these scopes on your tenant",
-      })
-    }
   }
 
   // Check My Account API scopes
   const myAccountApi = resources.resourceServers.find(
     (rs) => rs.identifier === `https://${domain}/me/`
   )
-
-  if (!myAccountApi) {
+  const availableMyAccountScopes =
+    myAccountApi.scopes?.map((s) => s.value) || []
+  const missingMyAccountScopes = MYACCOUNT_API_SCOPES_DESIRED.filter(
+    (scope) => !availableMyAccountScopes.includes(scope)
+  )
+  if (missingMyAccountScopes.length > 0) {
     warnings.push({
       api: "My Account API",
-      issue: "API not found on tenant",
-      suggestion:
-        "Ensure your tenant has the My Account feature enabled (may require beta access)",
+      issue: `Missing ${missingMyAccountScopes.length} required MFA scope(s)`,
+      missing: missingMyAccountScopes,
+      available: availableMyAccountScopes,
+      suggestion: "Contact Auth0 support to enable these scopes on your tenant",
     })
-  } else {
-    const availableMyAccountScopes =
-      myAccountApi.scopes?.map((s) => s.value) || []
-    const missingMyAccountScopes = MYACCOUNT_API_SCOPES_DESIRED.filter(
-      (scope) => !availableMyAccountScopes.includes(scope)
-    )
-    if (missingMyAccountScopes.length > 0) {
-      warnings.push({
-        api: "My Account API",
-        issue: `Missing ${missingMyAccountScopes.length} required MFA scope(s)`,
-        missing: missingMyAccountScopes,
-        available: availableMyAccountScopes,
-        suggestion:
-          "Contact Auth0 support to enable these scopes on your tenant",
-      })
-    }
   }
 
   // Process warnings - warn and let the user decide whether to continue
