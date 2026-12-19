@@ -1,7 +1,7 @@
 import { $ } from "execa"
 import ora from "ora"
 
-import { auth0ApiCall } from "./auth0-api.mjs"
+import { auth0ApiCall, throwIfApiError } from "./auth0-api.mjs"
 import { ChangeAction, createChangeItem } from "./change-plan.mjs"
 
 /** Where Auth0 sends users after they verify their email. */
@@ -15,7 +15,9 @@ export const VERIFY_EMAIL_RESULT_URL = `{{ application.callback_domain }}/onboar
  * @returns {string|null} What is wrong, or null when the template is as desired
  */
 export function findEmailTemplateProblem(template) {
-  if (!template) return "the template was not found after writing it"
+  if (!template || template.statusCode === 404) {
+    return "the template was not found after writing it"
+  }
   if (template.statusCode >= 400) {
     return `the template could not be read back: ${template.message || template.error}`
   }
@@ -272,8 +274,9 @@ async function readEmailTemplate() {
 
 /**
  * Apply Email Templates changes. A tenant that does not allow the template (a custom
- * `resultUrl` needs an enterprise tenant) does not stop the bootstrap: the step is skipped
- * and the reason is returned.
+ * `resultUrl` needs an enterprise tenant) does not stop the bootstrap: the CLI exits 0 with
+ * no output, the template reads back missing or different, the step is skipped and the
+ * reason is returned. Any other write or read-back error fails the step.
  * @param {object} changePlan - The email templates change-plan item
  * @param {object} [deps] - Overridable for tests
  * @param {(changePlan: object) => Promise<void>} [deps.write] - Creates or updates the template
@@ -297,12 +300,24 @@ export async function applyEmailTemplatesChanges(
     text: `${isUpdate ? "Updating" : "Creating"} email verification template`,
   }).start()
 
+  // Only a template that reads back missing (404) or different is the tenant refusing it.
+  // Any other error fails the step, so the bootstrap does not finish as complete.
   let problem
   try {
     await write(changePlan)
-    problem = findEmailTemplateProblem(await read())
+    const template = await read()
+    if (template?.statusCode >= 400 && template.statusCode !== 404) {
+      throwIfApiError(
+        template,
+        "Could not read the email verification template back"
+      )
+    }
+    problem = findEmailTemplateProblem(template)
   } catch (e) {
-    problem = e.stderr?.trim() || e.message
+    spinner.fail(
+      `${isUpdate ? "Updating" : "Creating"} email verification template failed`
+    )
+    throw e
   }
 
   if (problem) {
@@ -314,6 +329,27 @@ export async function applyEmailTemplatesChanges(
     `${isUpdate ? "Updated" : "Created"} email verification template`
   )
   return { error: null }
+}
+
+/**
+ * Throw when the CLI printed an API error for an email template write. The CLI exits 0 on an
+ * HTTP error and prints the error body.
+ * @param {string} stdout - Output of `auth0 api post|patch email-templates...`
+ */
+export function throwIfEmailTemplateWriteFailed(stdout) {
+  if (!stdout) return
+  let response
+  try {
+    response = JSON.parse(stdout)
+  } catch {
+    throw new Error(
+      `Could not write the email verification template: ${stdout.trim()}`
+    )
+  }
+  if (response?.statusCode === 409) return
+  if (response?.statusCode >= 400) {
+    throwIfApiError(response, "Could not write the email verification template")
+  }
 }
 
 /**
@@ -338,7 +374,8 @@ async function writeEmailTemplate(changePlan) {
       "--data", JSON.stringify(templateData),
     ]
 
-    await $`auth0 ${updateArgs}`
+    const { stdout } = await $({ stdin: "ignore" })`auth0 ${updateArgs}`
+    throwIfEmailTemplateWriteFailed(stdout)
     return
   }
 
@@ -354,12 +391,10 @@ async function writeEmailTemplate(changePlan) {
       "--data", JSON.stringify(templateData),
     ]
 
-    try {
-      await $`auth0 ${createVerifyEmailTemplateArgs}`
-    } catch (e) {
-      // Template creation might fail if it already exists; the read-back decides
-      if (!e.message?.includes("already exists")) throw e
-    }
+    const { stdout } = await $({
+      stdin: "ignore",
+    })`auth0 ${createVerifyEmailTemplateArgs}`
+    throwIfEmailTemplateWriteFailed(stdout)
   }
 }
 
