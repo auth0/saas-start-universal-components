@@ -29,8 +29,11 @@ function messageOf(error) {
  * @returns {{
  *   run: (item: object, fn: () => Promise<any>) => Promise<any>,
  *   softFail: (item: object, message: string) => void,
+ *   warn: (item: object, message: string) => void,
  *   hasFailures: () => boolean,
+ *   hasWarnings: () => boolean,
  *   summaryLines: () => string[],
+ *   warningLines: () => string[],
  * }} The tracker
  */
 export function createApplyTracker(items) {
@@ -82,9 +85,43 @@ export function createApplyTracker(items) {
       entries.set(item, entry)
     },
 
+    /**
+     * Record a step that was skipped on purpose with a warning. Unlike a failure, it does
+     * not fail the run.
+     * @param {object} item - The change-plan item
+     * @param {string} message - Why it was skipped
+     */
+    warn(item, message) {
+      if (!item) return
+      const entry = entries.get(item) ?? { label: stepLabel(item) }
+      entry.status = "warned"
+      entry.message = message
+      entries.set(item, entry)
+    },
+
     /** @returns {boolean} True if any step failed */
     hasFailures() {
       return [...entries.values()].some((entry) => entry.status === "failed")
+    },
+
+    /** @returns {boolean} True if any step was skipped with a warning */
+    hasWarnings() {
+      return [...entries.values()].some((entry) => entry.status === "warned")
+    },
+
+    /**
+     * @returns {string[]} Lines listing the steps skipped with a warning, or none
+     */
+    warningLines() {
+      const warned = [...entries.values()].filter(
+        (entry) => entry.status === "warned"
+      )
+      if (!warned.length) return []
+
+      return [
+        "Skipped with a warning:",
+        ...warned.map((entry) => `  ⚠ ${entry.label}: ${entry.message}`),
+      ]
     },
 
     /**
@@ -106,6 +143,7 @@ export function createApplyTracker(items) {
       )
       lines.push("Failed:")
       lines.push(...failed.map((entry) => `  ✗ ${entry.label}: ${entry.message}`))
+      lines.push(...this.warningLines())
       if (pending.length) {
         lines.push("Not applied:")
         lines.push(...pending.map((entry) => `  • ${entry.label}`))

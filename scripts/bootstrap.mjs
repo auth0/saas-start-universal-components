@@ -208,9 +208,16 @@ async function main() {
   await tracker.run(plan.tenantConfig.prompts, () =>
     applyPromptSettingsChanges(plan.tenantConfig.prompts)
   )
-  await tracker.run(plan.tenantConfig.emailTemplates, () =>
-    applyEmailTemplatesChanges(plan.tenantConfig.emailTemplates)
+  const emailTemplateResult = await tracker.run(
+    plan.tenantConfig.emailTemplates,
+    () => applyEmailTemplatesChanges(plan.tenantConfig.emailTemplates)
   )
+  if (emailTemplateResult?.error) {
+    tracker.warn(
+      plan.tenantConfig.emailTemplates,
+      `${emailTemplateResult.error.replace(/\.+$/, "")}. Auth0 only allows a custom resultUrl on enterprise tenants, which is the likely cause. Users who verify their email will not be redirected back to the app.`
+    )
+  }
   await tracker.run(plan.tenantConfig.mfaFactors, () =>
     applyMFAFactorsChanges(plan.tenantConfig.mfaFactors)
   )
@@ -408,6 +415,10 @@ async function main() {
 
   // Done!
   console.log("\n✅ Bootstrap complete!\n")
+  if (tracker.hasWarnings()) {
+    tracker.warningLines().forEach((line) => console.log(line))
+    console.log("")
+  }
   console.log("Next steps:")
   console.log("  1. Review the generated .env.local file")
   console.log("  2. Run 'npm run dev' to start the development server")

@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/card"
 import { SubmitButton } from "@/components/submit-button"
 
-import { resendVerificationEmail } from "./actions"
+import { continueAfterVerification, resendVerificationEmail } from "./actions"
 
 export default function Verify() {
   return (
@@ -27,7 +27,20 @@ export default function Verify() {
           your account.
         </CardDescription>
       </CardHeader>
-      <CardFooter>
+      <CardFooter className="flex-col items-stretch gap-2">
+        <form
+          action={async () => {
+            const { error } = await continueAfterVerification()
+
+            if (error) {
+              toast.error(error)
+            }
+          }}
+        >
+          <SubmitButton className="w-full">
+            I&apos;ve verified my e-mail
+          </SubmitButton>
+        </form>
         <form
           action={async () => {
             const { error } = await resendVerificationEmail()
@@ -42,7 +55,9 @@ export default function Verify() {
             )
           }}
         >
-          <SubmitButton>Resend Verification</SubmitButton>
+          <SubmitButton variant="outline" className="w-full">
+            Resend Verification
+          </SubmitButton>
         </form>
       </CardFooter>
     </Card>

@@ -186,6 +186,11 @@ npm run auth0:bootstrap <your-tenant-domain>
 
 Once the script has successfully completed, a `.env.local` file will be created that merges the Auth0 configuration with your user-specific settings from `.env.local.user`.
 
+> [!NOTE]
+> **Email verification redirect on non-enterprise tenants.** The bootstrap configures the verification email template so that, after a user verifies their email, Auth0 sends them back to the app (`/onboarding/create`). Auth0 does not allow a custom redirect URL (`resultUrl`) on non-enterprise tenants. On those tenants the bootstrap skips the template, prints a warning, and finishes the rest of the setup.
+>
+> When the template is skipped, a user who clicks the link in the verification email stays on Auth0's "Email Verified" page, which has no link back to the app. They go back to the app's `/onboarding/verify` page and click **I've verified my e-mail** to continue.
+
 ### Step Five: Run the sample application
 
 1. Run the development server: `npm run dev`
