@@ -1,4 +1,4 @@
-import { User } from "@auth0/nextjs-auth0/types"
+import type { User } from "@auth0/nextjs-auth0/types"
 
 const ROLES_CLAIM_KEY = `${process.env.CUSTOM_CLAIMS_NAMESPACE}/roles`
 
@@ -9,11 +9,17 @@ export const roles = {
 
 export type Role = keyof typeof roles
 
+// Auth0-managed system role
+const SUPER_ADMIN_ROLE_NAME = "Organization Super Admin"
+
 export function getRole(user: User) {
   const userRoles = user[ROLES_CLAIM_KEY] as string[] | undefined
 
-  // if user has admin role, return admin (takes precedence)
-  if (userRoles?.includes("admin")) {
+  // admin and Organization Super Admin both get admin access
+  if (
+    userRoles?.includes("admin") ||
+    userRoles?.includes(SUPER_ADMIN_ROLE_NAME)
+  ) {
     return "admin"
   }
 

@@ -216,7 +216,7 @@ By clicking through the application's front-end, you can explore the management 
 
 ### Sign up with Organziations
 
-Each user that creates an account from scratch will be prompted to enter an organization name as part of their sign-up flow. Once an organization is created, users with admin roles can invite additional users who will automatically be added to the organization.
+Each user that creates an account from scratch will be prompted to enter an organization name as part of their sign-up flow. Once an organization is created, users with admin roles can invite additional users who will automatically be added to the organization. Users with the Organization Super Admin role get the same access as admins.
 
 ### User Management
 

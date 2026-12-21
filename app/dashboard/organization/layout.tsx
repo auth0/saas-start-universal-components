@@ -62,8 +62,9 @@ export default async function AccountLayout({ children }: AccountLayoutProps) {
               </p>
               <p>
                 Log in as an Organization member with the{" "}
-                <span className="font-semibold">admin</span> role to manage your
-                Organization&apos;s settings.
+                <span className="font-semibold">admin</span> or{" "}
+                <span className="font-semibold">Organization Super Admin</span>{" "}
+                role to manage your Organization&apos;s settings.
               </p>
             </CardDescription>
           </CardHeader>
